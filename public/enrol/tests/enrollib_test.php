@@ -1010,6 +1010,57 @@ final class enrollib_test extends advanced_testcase {
     }
 
     /**
+     * Test that enrol_get_my_courses does not return courses pending asynchronous deletion.
+     */
+    public function test_enrol_get_my_courses_excludes_courses_pending_deletion(): void {
+        $this->resetAfterTest();
+        set_config('enablecourseasyncdeletion', 1, 'moodlecourse');
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $course1 = $this->getDataGenerator()->create_course();
+        $course2 = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($teacher->id, $course1->id, 'editingteacher');
+        $this->getDataGenerator()->enrol_user($teacher->id, $course2->id, 'editingteacher');
+
+        // Queue the asynchronous deletion of course2 without running the adhoc task.
+        delete_course($course2, false);
+
+        // Teachers can view hidden courses, but must not get the course pending deletion.
+        $this->setUser($teacher);
+        $this->assertEquals([$course1->id], array_keys(enrol_get_my_courses()));
+        $this->assertEquals([$course1->id], array_keys(enrol_get_my_courses(null, null, 0, [], true)));
+
+        // Site admins can access all courses, but must not get the course pending deletion either.
+        $this->setAdminUser();
+        $this->assertEquals([$course1->id], array_keys(enrol_get_my_courses(null, null, 0, [], true)));
+    }
+
+    /**
+     * Test that enrol_get_all_users_courses and enrol_get_users_courses only exclude courses pending
+     * asynchronous deletion when only active enrolments are requested.
+     */
+    public function test_enrol_get_users_courses_excludes_courses_pending_deletion(): void {
+        $this->resetAfterTest();
+        set_config('enablecourseasyncdeletion', 1, 'moodlecourse');
+
+        $teacher = $this->getDataGenerator()->create_user();
+        $course1 = $this->getDataGenerator()->create_course();
+        $course2 = $this->getDataGenerator()->create_course();
+        $this->getDataGenerator()->enrol_user($teacher->id, $course1->id, 'editingteacher');
+        $this->getDataGenerator()->enrol_user($teacher->id, $course2->id, 'editingteacher');
+
+        // Queue the asynchronous deletion of course2 without running the adhoc task.
+        delete_course($course2, false);
+
+        $this->assertEquals([$course1->id], array_keys(enrol_get_all_users_courses($teacher->id, true)));
+        $this->assertEquals([$course1->id], array_keys(enrol_get_users_courses($teacher->id, true)));
+
+        // Without the active filter the raw enrolment data is still returned (e.g. for privacy exports).
+        $courses = enrol_get_all_users_courses($teacher->id);
+        $this->assertEqualsCanonicalizing([$course1->id, $course2->id], array_keys($courses));
+    }
+
+    /**
      * Tests the enrol_get_my_courses function when using the $allaccessible parameter, which
      * includes a wider range of courses (enrolled courses + other accessible ones).
      */
