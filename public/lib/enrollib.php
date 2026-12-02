@@ -706,8 +706,9 @@ function enrol_get_my_courses($fields = null, $sort = null, $limit = 0, $coursei
         $orderby = "ORDER BY $sort";
     }
 
-    $wheres = ['c.id <> ' . SITEID];
-    $params = [];
+    // Courses pending asynchronous deletion can not be accessed any more.
+    $wheres = ['c.id <> ' . SITEID, '(c.deletioninprogress IS NULL OR c.deletioninprogress <> :deletioninprogress)'];
+    $params = ['deletioninprogress' => \core_course\management\helper::COURSE_DELETION_IN_PROGRESS];
 
     if (isset($USER->loginascontext) and $USER->loginascontext->contextlevel == CONTEXT_COURSE) {
         // list _only_ this course - anything else is asking for trouble...
@@ -1112,12 +1113,16 @@ function enrol_get_all_users_courses($userid, $onlyactive = false, $fields = nul
     }
 
     $params = [];
+    $coursewhere = "c.id <> " . SITEID;
 
     if ($onlyactive) {
         $subwhere = "WHERE ue.status = :active AND e.status = :enabled AND ue.timestart < :now1 AND (ue.timeend = 0 OR ue.timeend > :now2)";
         $params['now1']    = $params['now2'] = \core\di::get(\core\clock::class)->time();
         $params['active']  = ENROL_USER_ACTIVE;
         $params['enabled'] = ENROL_INSTANCE_ENABLED;
+        // Courses pending asynchronous deletion can not be accessed any more.
+        $coursewhere .= " AND (c.deletioninprogress IS NULL OR c.deletioninprogress <> :deletioninprogress)";
+        $params['deletioninprogress'] = \core_course\management\helper::COURSE_DELETION_IN_PROGRESS;
     } else {
         $subwhere = "";
     }
@@ -1136,7 +1141,7 @@ function enrol_get_all_users_courses($userid, $onlyactive = false, $fields = nul
                  $subwhere
                    ) en ON (en.courseid = c.id)
            $ccjoin
-             WHERE c.id <> " . SITEID . "
+             WHERE $coursewhere
           $orderby";
     $params['userid']  = $userid;
 
