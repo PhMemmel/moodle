@@ -40,6 +40,7 @@ use Slim\App;
 use Slim\Exception\HttpForbiddenException;
 use Slim\Exception\HttpNotFoundException;
 use Slim\Interfaces\RouteGroupInterface;
+use Slim\Interfaces\RouteInterface;
 use Slim\Middleware\ErrorMiddleware;
 
 /**
@@ -160,8 +161,10 @@ class router {
         // Add Middleware to the App.
         // Note: App Middleware is called before any Group or Route middleware.
         $this->add_middleware();
-        $this->configure_caching();
         $this->configure_routes();
+
+        // The name of the cache file depends on the routes, so they must be configured first.
+        $this->configure_caching();
 
         // Configure the basepath for Moodle.
         $this->app->setBasePath($basepath);
@@ -320,15 +323,25 @@ class router {
 
     /**
      * Configure caching for the routes.
+     *
+     * The cache file maps URL patterns to route identifiers, which depend on the order in which the routes were registered.
+     * Its name contains a hash of the registered routes, so a changed route list never uses a file built for another one.
      */
     protected function configure_caching(): void {
         global $CFG;
+
+        // Key the routes by their identifier and sort them, so that only the mapping of identifiers to routes affects the hash.
+        $routes = array_map(
+            fn (RouteInterface $route): array => [$route->getMethods(), $route->getPattern()],
+            $this->app->getRouteCollector()->getRoutes(),
+        );
+        ksort($routes);
 
         // Note: Slim uses a file cache and is not compatible with MUC.
         $cachefile = sprintf(
             "%s/routes.%s.cache",
             $CFG->cachedir,
-            sha1($this->basepath),
+            sha1(json_encode([$this->basepath, $routes])),
         );
 
         if (file_exists($cachefile)) {
