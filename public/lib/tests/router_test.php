@@ -16,7 +16,9 @@
 
 namespace core;
 
+use core\router\route_loader_interface;
 use core\router\util;
+use core\tests\router\mocking_route_loader;
 use core\tests\router\route_testcase;
 use GuzzleHttp\Psr7\ServerRequest;
 use Psr\Http\Message\ResponseInterface;
@@ -515,5 +517,73 @@ final class router_test extends route_testcase {
         yield 'Shortlink' => ['GET', '/s/abcdef', false];
         yield 'Page' => ['GET', '/core/check/controller/test', true];
         yield 'OAuth2' => ['POST', '/oauth2/token', true];
+    }
+
+    /**
+     * A changed route list does not use the route cache file of another route list.
+     */
+    public function test_route_cache_file_matches_route_list(): void {
+        $this->resetAfterTest();
+        $this->set_basepath('');
+
+        $router = $this->get_router_for_paths(['/second']);
+        $response = $router->handle_request($this->create_request('GET', '/second', ''));
+        $this->assertSame(202, $response->getStatusCode());
+
+        // Move the cache file into place, as the shutdown function does at the end of the request.
+        $tempfile = $router->get_app()->getRouteCollector()->getCacheFile();
+        $cachefile = preg_replace('/\.cache\..+\.tmp$/', '.cache', $tempfile);
+        $this->assertTrue(rename($tempfile, $cachefile));
+
+        // A new route registered before the existing one changes the identifiers of the existing routes.
+        $router = $this->get_router_for_paths(['/first', '/second']);
+        $response = $router->handle_request($this->create_request('GET', '/second', ''));
+        $this->assertSame(202, $response->getStatusCode());
+        $response = $router->handle_request($this->create_request('GET', '/first', ''));
+        $this->assertSame(201, $response->getStatusCode());
+
+        // The cache file is still used for the original route list.
+        $router = $this->get_router_for_paths(['/second']);
+        $this->assertSame($cachefile, $router->get_app()->getRouteCollector()->getCacheFile());
+    }
+
+    /**
+     * Get a router with a fresh DI container, as in a new request, which only knows the given routes.
+     *
+     * @param string[] $paths The paths of the routes, in the order of registration
+     * @return router
+     */
+    protected function get_router_for_paths(array $paths): router {
+        di::reset_container();
+
+        $statuses = ['/first' => 201, '/second' => 202];
+        $loader = new mocking_route_loader();
+        foreach ($paths as $path) {
+            $loader->mock_route_from_callable(
+                grouppath: '',
+                methods: ['GET'],
+                pattern: $path,
+                callable: fn ($response) => $response->withStatus($statuses[$path]),
+                name: $path,
+            );
+        }
+        di::set(route_loader_interface::class, $loader);
+
+        return $this->get_router('');
+    }
+
+    /**
+     * Purging the caches removes the route cache files of all route lists.
+     */
+    public function test_purge_caches_removes_all_route_cache_files(): void {
+        global $CFG;
+
+        $this->resetAfterTest();
+        touch("{$CFG->cachedir}/routes." . sha1('first') . '.cache');
+        touch("{$CFG->cachedir}/routes." . sha1('second') . '.cache');
+
+        purge_caches(['other' => true]);
+
+        $this->assertEmpty(glob("{$CFG->cachedir}/routes.*"));
     }
 }
