@@ -84,4 +84,92 @@ final class restore_test extends \advanced_testcase {
         // There should be no additional questions created during the restore.
         $this->assertEquals($initialcount + 1, $DB->count_records('question'));
     }
+
+    /**
+     * Data provider for test_restore_answer_validation.
+     *
+     * @return array Datasets with the answer in the backup and whether it is valid.
+     */
+    public static function restore_answer_validation_provider(): array {
+        return [
+            'number' => ['answer' => '3.14', 'valid' => true],
+            'number_with_spaces' => ['answer' => ' 3.14 ', 'valid' => true],
+            'exponent' => ['answer' => '1e-20', 'valid' => true],
+            'any_answer' => ['answer' => '*', 'valid' => true],
+            'cloze_tolerance_syntax' => ['answer' => '9:0', 'valid' => false],
+            'text' => ['answer' => 'abc', 'valid' => false],
+        ];
+    }
+
+    /**
+     * Restoring a numerical question with an answer that is not a number fails in the prechecks.
+     *
+     * @param string $answer The answer stored in the backup.
+     * @param bool $valid Whether the answer is valid.
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('restore_answer_validation_provider')]
+    public function test_restore_answer_validation(string $answer, bool $valid): void {
+        global $CFG, $DB, $USER;
+        require_once($CFG->dirroot . '/backup/util/includes/backup_includes.php');
+        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+        $this->resetAfterTest();
+        $this->setAdminUser();
+
+        // Create a quiz with a numerical question in the question bank of the quiz.
+        $generator = $this->getDataGenerator();
+        $course1 = $generator->create_course();
+        $course2 = $generator->create_course();
+        $quiz = $generator->get_plugin_generator('mod_quiz')->create_instance(['course' => $course1->id]);
+        /** @var \core_question_generator $questiongenerator */
+        $questiongenerator = $generator->get_plugin_generator('core_question');
+        $cat = $questiongenerator->create_question_category(['contextid' => \context_module::instance($quiz->cmid)->id]);
+        $question = $questiongenerator->create_question('numerical', 'pi', ['category' => $cat->id]);
+        quiz_add_quiz_question($question->id, $quiz);
+
+        // Store the answer directly, like data that never went through the question form.
+        $answers = $DB->get_records('question_answers', ['question' => $question->id], 'id');
+        $DB->set_field('question_answers', 'answer', $answer, ['id' => reset($answers)->id]);
+
+        // Backup the quiz and try to restore it into another course.
+        $bc = new \backup_controller(
+            \backup::TYPE_1ACTIVITY,
+            $quiz->cmid,
+            \backup::FORMAT_MOODLE,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_IMPORT,
+            $USER->id,
+        );
+        $backupid = $bc->get_backupid();
+        $bc->execute_plan();
+        $bc->destroy();
+        $rc = new \restore_controller(
+            $backupid,
+            $course2->id,
+            \backup::INTERACTIVE_NO,
+            \backup::MODE_IMPORT,
+            $USER->id,
+            \backup::TARGET_EXISTING_ADDING,
+        );
+
+        if (!$valid) {
+            try {
+                $rc->execute_precheck();
+                $this->fail('The prechecks must fail for an invalid answer.');
+            } catch (\moodle_exception $e) {
+                $this->assertSame('restoreanswernotanumber', $e->errorcode);
+                $this->assertSame(s($answer), $e->a->answer);
+            } finally {
+                $rc->destroy();
+            }
+            $this->assertFalse($DB->get_manager()->table_exists('backup_ids_temp'));
+            $this->assertEmpty(get_fast_modinfo($course2->id)->get_instances_of('quiz'));
+            return;
+        }
+
+        $rc->execute_precheck();
+        $this->assertArrayNotHasKey('errors', $rc->get_precheck_results());
+        $rc->execute_plan();
+        $rc->destroy();
+        $this->assertCount(1, get_fast_modinfo($course2->id)->get_instances_of('quiz'));
+    }
 }
