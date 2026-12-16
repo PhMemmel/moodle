@@ -674,7 +674,7 @@ final class repeated_restore_test extends advanced_testcase {
             );
         }
         foreach ($question2data->options->answers as $answer) {
-            $DB->set_field('question_answers', 'answer', 'edited', ['id' => $answer->id]);
+            $DB->set_field('question_answers', 'answer', '42', ['id' => $answer->id]);
         }
 
         // Backup quiz1.
@@ -904,7 +904,7 @@ final class repeated_restore_test extends advanced_testcase {
             );
         }
         foreach ($question2data->options->answers as $answer) {
-            $answer->answer = 'New answer ' . $answer->id;
+            $answer->answer = '42' . $answer->id;
             $DB->update_record('question_answers', $answer);
         }
 
