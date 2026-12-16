@@ -113,6 +113,25 @@ class restore_qtype_numerical_plugin extends restore_qtype_plugin {
                 $answer->tolerance = 0;
             }
         }
+
+        // Answers that are not a number can't be graded. They only get into a backup if they never went through
+        // qtype_numerical::save_question_options(), so refuse to restore the question during the prechecks.
+        $defaultunit = (new qtype_numerical())->get_default_numerical_unit($questiondata);
+        foreach ($questiondata->options->answers as $backupanswer) {
+            $answertext = trim($backupanswer->answertext);
+            // Answers of old questions may still contain the default unit, it is removed when the question is loaded.
+            if ($defaultunit && str_ends_with($answertext, $defaultunit->unit)) {
+                $answertext = trim(substr($answertext, 0, -strlen($defaultunit->unit)));
+            }
+            if ($answertext !== '*' && !is_numeric($answertext)) {
+                throw new moodle_exception(
+                    'restoreanswernotanumber',
+                    'qtype_numerical',
+                    '',
+                    (object) ['name' => s($questiondata->name), 'answer' => s($backupanswer->answertext)],
+                );
+            }
+        }
         return $questiondata;
     }
 }
