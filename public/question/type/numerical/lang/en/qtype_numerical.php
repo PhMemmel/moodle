@@ -76,6 +76,7 @@ $string['privacy:preference:unitgradingtypes'] = 'Whether unit penalty applies a
 $string['privacy:preference:multichoicedisplay'] = 'Whether units are displayed as the text input element, multiple choice selection or a drop-down menu.';
 $string['privacy:preference:unitsleft'] = 'Whether unit displays on the left (eg. $, £) or on the right (eg. kg, km, cm).';
 $string['relative'] = 'Relative';
+$string['restoreanswernotanumber'] = 'The numerical question "{$a->name}" can\'t be restored because its answer \'{$a->answer}\' is not a number.';
 $string['rightexample'] = 'on the right, for example 1.00cm or 1.00km';
 $string['selectunits'] = 'Select units';
 $string['selectunit'] = 'Select one unit';

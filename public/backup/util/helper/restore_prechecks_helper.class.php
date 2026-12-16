@@ -175,7 +175,14 @@ abstract class restore_prechecks_helper {
         // Check we are able to restore and the categories and questions
         restore_dbops::load_questionbanks_to_tempids($restoreid, $controller->get_plan()->get_basepath() . '/activities');
         $file = $controller->get_plan()->get_basepath() . '/questions.xml';
-        restore_dbops::load_categories_and_questions_to_tempids($restoreid, $file);
+        try {
+            restore_dbops::load_categories_and_questions_to_tempids($restoreid, $file);
+        } catch (Exception $e) {
+            // Questions in the backup may be refused, e.g. if they are invalid. Don't leave the temp tables behind,
+            // otherwise the next restore in the same process would reuse them.
+            restore_controller_dbops::drop_restore_temp_tables($restoreid);
+            throw $e;
+        }
         if ($problems = restore_dbops::precheck_categories_and_questions($restoreid, $courseid, $userid, $samesite)) {
             $errors = array_key_exists('errors', $problems) ? array_merge($errors, $problems['errors']) : $errors;
             $warnings = array_key_exists('warnings', $problems) ? array_merge($warnings, $problems['warnings']) : $warnings;
