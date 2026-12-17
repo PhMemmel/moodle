@@ -120,6 +120,9 @@ defined('MOODLE_INTERNAL') || die();
 #[\PHPUnit\Framework\Attributes\CoversFunction('require_all_capabilities')]
 #[\PHPUnit\Framework\Attributes\CoversMethod(\core\context_helper::class, 'get_navigation_filter_context')]
 #[\PHPUnit\Framework\Attributes\CoversFunction('accesslib_build_role_definitions')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('accesslib_clear_role_cache')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('accesslib_increment_role_cacherev')]
+#[\PHPUnit\Framework\Attributes\CoversFunction('purge_other_caches')]
 final class accesslib_test extends advanced_testcase {
 
     /**
@@ -2377,10 +2380,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that changing a role definition only increments the cache revision of the affected role.
-     *
-     * @covers ::accesslib_clear_role_cache
-     * @covers ::update_capabilities
-     * @covers ::accesslib_increment_role_cacherev
      */
     public function test_role_definition_cacherev_increment(): void {
         global $DB;
@@ -2414,8 +2413,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that purging all caches increments the cache revision of all roles.
-     *
-     * @covers ::purge_other_caches
      */
     public function test_purge_other_caches_increments_role_cacherev(): void {
         global $DB;
@@ -2435,8 +2432,6 @@ final class accesslib_test extends advanced_testcase {
      * Test that cached role definitions are only used if they match the current role revision.
      *
      * This simulates a local cache store on another node, which still holds an outdated definition.
-     *
-     * @covers ::get_role_definitions
      */
     public function test_role_definition_outdated_cache_entry(): void {
         global $ACCESSLIB_PRIVATE, $DB;
@@ -2471,8 +2466,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that role definitions built within a transaction are not stored in the MUC.
-     *
-     * @covers ::get_role_definitions
      */
     public function test_role_definition_not_cached_in_transaction(): void {
         global $DB;
@@ -2495,8 +2488,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that role definitions are read from the MUC within a transaction.
-     *
-     * @covers ::get_role_definitions
      */
     public function test_role_definition_read_from_cache_in_transaction(): void {
         global $ACCESSLIB_PRIVATE, $DB;
@@ -2520,8 +2511,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that a process not getting the lock uses the definition stored by the process holding the lock.
-     *
-     * @covers ::accesslib_build_role_definitions
      */
     public function test_build_role_definitions_uses_cache_while_locked(): void {
         global $CFG, $DB;
@@ -2551,8 +2540,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that the definition is built without lock if the process holding the lock does not store it in time.
-     *
-     * @covers ::accesslib_build_role_definitions
      */
     public function test_build_role_definitions_builds_after_lock_timeout(): void {
         global $CFG, $DB;
@@ -2587,8 +2574,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that a definition built with outdated revisions is not stored, so it cannot overwrite a newer cache entry.
-     *
-     * @covers ::accesslib_build_role_definitions
      */
     public function test_build_role_definitions_does_not_store_outdated_revision(): void {
         global $DB;
@@ -2701,8 +2686,6 @@ final class accesslib_test extends advanced_testcase {
 
     /**
      * Test that the role cache revision never decreases, even if it is far ahead of the current time.
-     *
-     * @covers ::accesslib_increment_role_cacherev
      */
     public function test_role_cacherev_never_decreases(): void {
         global $DB;
@@ -2730,8 +2713,6 @@ final class accesslib_test extends advanced_testcase {
      * Test that a cached definition of a deleted role is not used.
      *
      * This simulates a local cache store on another node, which still holds the definition of the deleted role.
-     *
-     * @covers ::get_role_definitions
      */
     public function test_role_definition_deleted_role_not_from_cache(): void {
         global $ACCESSLIB_PRIVATE;
