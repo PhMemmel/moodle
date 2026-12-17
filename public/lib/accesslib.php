@@ -400,7 +400,9 @@ function get_role_definitions(array $roleids) {
  * Normally one process builds a definition at a time: on a cache miss the lock is requested without waiting. Processes
  * which do not get the lock do not queue for it, they poll the cache until the definition shows up, so they can all
  * read it in parallel. They try the lock again on each poll, which covers local-only cache stores where the definition
- * built by another node never becomes visible. After $CFG->roledefs_lock_timeout the definition is built without
+ * built by another node never becomes visible. Each lap handles all roles it can, so processes needing several roles
+ * build them interleaved. There is no delay after a lap that resolved anything, otherwise the delay grows from
+ * $CFG->roledefs_poll_interval_min up to $CFG->roledefs_poll_interval_max. After $CFG->roledefs_lock_timeout the definition is built without
  * lock. Factory or acquisition failures also fall back to an unlocked build; the lock is only an optimisation.
  *
  * The lock and poll settings are optional config.php settings, see config-dist.php.
@@ -427,7 +429,9 @@ function accesslib_build_role_definitions(array $roleids): array {
     // Optional config.php settings, the defaults fit most sites.
     $locktimeout = $CFG->roledefs_lock_timeout ?? 2;
     $lockmaxlifetime = $CFG->roledefs_lock_maxlifetime ?? 60;
-    $pollinterval = $CFG->roledefs_poll_interval ?? 50;
+    $pollintervalmax = $CFG->roledefs_poll_interval_max ?? 50;
+    $pollintervalmin = min($CFG->roledefs_poll_interval_min ?? 5, $pollintervalmax);
+    $pollinterval = $pollintervalmin;
     $giveuptime = hrtime(true) + (int) ($locktimeout * 1e9);
     // Keyed by role id, so that role ids can be removed and merged without reindexing.
     $pending = array_combine($roleids, $roleids);
@@ -438,6 +442,7 @@ function accesslib_build_role_definitions(array $roleids): array {
     $rdefs = $unknown ? get_role_definitions_uncached($unknown) : [];
 
     while ($pending) {
+        $pendingcount = count($pending);
         $locks = [];
         $tobuild = [];
         try {
@@ -500,9 +505,14 @@ function accesslib_build_role_definitions(array $roleids): array {
             }
         }
 
-        if ($pending) {
-            // Random delay, so that the waiting processes do not all hit the cache at the same moment.
+        if (count($pending) < $pendingcount) {
+            // Something has been resolved, which took some time, so check the remaining roles again right away.
+            $pollinterval = $pollintervalmin;
+        } else if ($pending) {
+            // Nothing could be done, other processes are still building. Random delay, so that the waiting processes do
+            // not all hit the cache at the same moment.
             usleep(random_int((int) ($pollinterval * 500), (int) ($pollinterval * 1000)));
+            $pollinterval = min($pollinterval * 2, $pollintervalmax);
         }
     }
 

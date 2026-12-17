@@ -647,7 +647,9 @@ $CFG->admin = 'admin';
 // it. Other processes poll the cache meanwhile and build the definition themselves after the timeout.
 //      $CFG->roledefs_lock_timeout = 2;        // Seconds to wait for another process, default is 2.
 //      $CFG->roledefs_lock_maxlifetime = 60;   // Lock lifetime in seconds for lock factories supporting it, default is 60.
-//      $CFG->roledefs_poll_interval = 50;      // Maximum wait between two cache polls in ms, default is 50.
+//      $CFG->roledefs_poll_interval_min = 5;   // Initial wait between two cache polls in ms, default is 5.
+//      $CFG->roledefs_poll_interval_max = 50;  // The wait doubles on each poll without progress up to this value in ms,
+//                                              // default is 50.
 //
 //
 // Alternative task logging.
