@@ -485,6 +485,9 @@ function accesslib_build_role_definitions(array $roleids): array {
 
             if ($tobuild) {
                 // The revisions have been read before the definitions, so the stored data is at least as new as the revision.
+                // This only holds if the definitions are not read from a lagging read replica while the revision came from
+                // the primary (e.g. after this process wrote to the role table), so read them from the primary.
+                $DB->mark_tables_for_primary('role', 'role_capabilities', 'context', 'capabilities');
                 $built = get_role_definitions_uncached($tobuild);
                 if (!$intransaction) {
                     // Skip known outdated revisions. This is not atomic with the cache write; readers still validate versions.
