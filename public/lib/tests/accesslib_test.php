@@ -2561,6 +2561,8 @@ final class accesslib_test extends advanced_testcase {
         $this->preventResetByRollback();
         // The file lock factory refuses a second lock on the same resource within one process, like another process would.
         $CFG->lock_factory = '\core\lock\file_lock_factory';
+        // Keep the test fast, the default timeout is 2 seconds.
+        $CFG->roledefs_lock_timeout = 0.2;
 
         $studentrole = $DB->get_record('role', ['shortname' => 'student'], '*', MUST_EXIST);
         accesslib_reset_role_cache();
@@ -2568,7 +2570,7 @@ final class accesslib_test extends advanced_testcase {
         $cache = cache::make('core', 'roledefs');
         $expected = get_role_definitions_uncached([$studentrole->id]);
 
-        $lock = \core\lock\lock_config::get_lock_factory('core_roledefs')->get_lock('roledef_' . $studentrole->id, 0);
+        $lock =\core\lock\lock_config::get_lock_factory('core_roledefs')->get_lock('roledef_' . $studentrole->id, 0);
         $this->assertNotFalse($lock);
         try {
             $start = hrtime(true);
@@ -2579,7 +2581,7 @@ final class accesslib_test extends advanced_testcase {
         }
 
         $this->assertEquals($expected, $rdefs);
-        $this->assertGreaterThanOrEqual(ACCESSLIB_ROLEDEFS_LOCK_TIMEOUT, $elapsed);
+        $this->assertGreaterThanOrEqual($CFG->roledefs_lock_timeout, $elapsed);
         $this->assertEquals($expected[$studentrole->id], $cache->get_versioned($studentrole->id, $revisions[$studentrole->id]));
     }
 

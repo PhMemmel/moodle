@@ -166,29 +166,6 @@ if (!defined('CONTEXT_CACHE_MAX_SIZE')) {
     define('CONTEXT_CACHE_MAX_SIZE', 2500);
 }
 
-if (!defined('ACCESSLIB_ROLEDEFS_LOCK_TIMEOUT')) {
-    /**
-     * Seconds to wait for another process building the same role definition before building it ourselves.
-     *
-     * The lock only avoids concurrent rebuilds of the same role definition, correctness does not depend on it.
-     */
-    define('ACCESSLIB_ROLEDEFS_LOCK_TIMEOUT', 2);
-}
-
-if (!defined('ACCESSLIB_ROLEDEFS_POLL_INTERVAL')) {
-    /**
-     * Maximum microseconds to sleep between two checks while another process is building a role definition.
-     */
-    define('ACCESSLIB_ROLEDEFS_POLL_INTERVAL', 50000);
-}
-
-if (!defined('ACCESSLIB_ROLEDEFS_LOCK_MAXLIFETIME')) {
-    /**
-     * Lock lifetime in seconds for backends supporting expiry; session and file locks may ignore this value.
-     */
-    define('ACCESSLIB_ROLEDEFS_LOCK_MAXLIFETIME', 60);
-}
-
 /** Core version which introduced the role.cacherev field. */
 define('ACCESSLIB_ROLE_CACHEREV_VERSION', 2026092800.01);
 
@@ -423,14 +400,16 @@ function get_role_definitions(array $roleids) {
  * Normally one process builds a definition at a time: on a cache miss the lock is requested without waiting. Processes
  * which do not get the lock do not queue for it, they poll the cache until the definition shows up, so they can all
  * read it in parallel. They try the lock again on each poll, which covers local-only cache stores where the definition
- * built by another node never becomes visible. After ACCESSLIB_ROLEDEFS_LOCK_TIMEOUT the definition is built without
+ * built by another node never becomes visible. After $CFG->roledefs_lock_timeout the definition is built without
  * lock. Factory or acquisition failures also fall back to an unlocked build; the lock is only an optimisation.
+ *
+ * The lock and poll settings are optional config.php settings, see config-dist.php.
  *
  * @param array $roleids List of role ids to load definitions for.
  * @return array Complete definition for each requested role.
  */
 function accesslib_build_role_definitions(array $roleids): array {
-    global $DB;
+    global $CFG, $DB;
 
     $revisions = accesslib_get_role_cacherevs();
     if ($revisions === null) {
@@ -445,7 +424,11 @@ function accesslib_build_role_definitions(array $roleids): array {
     // Only created on a cache miss, as some lock factories connect to their backend on creation.
     $lockfactory = null;
     $lockingfailed = false;
-    $giveuptime = hrtime(true) + ACCESSLIB_ROLEDEFS_LOCK_TIMEOUT * 1000000000;
+    // Optional config.php settings, the defaults fit most sites.
+    $locktimeout = $CFG->roledefs_lock_timeout ?? 2;
+    $lockmaxlifetime = $CFG->roledefs_lock_maxlifetime ?? 60;
+    $pollinterval = $CFG->roledefs_poll_interval ?? 50;
+    $giveuptime = hrtime(true) + (int) ($locktimeout * 1e9);
     // Keyed by role id, so that role ids can be removed and merged without reindexing.
     $pending = array_combine($roleids, $roleids);
     // Roles without revision (deleted, or created by another process after loading the revisions) cannot be validated,
@@ -465,7 +448,7 @@ function accesslib_build_role_definitions(array $roleids): array {
                     try {
                         $lockfactory ??= \core\lock\lock_config::get_lock_factory('core_roledefs');
                         // Do not wait for lock ownership; backend I/O may still take time.
-                        $lock = $lockfactory->get_lock('roledef_' . $roleid, 0, ACCESSLIB_ROLEDEFS_LOCK_MAXLIFETIME);
+                        $lock = $lockfactory->get_lock('roledef_' . $roleid, 0, $lockmaxlifetime);
                     } catch (\moodle_exception $e) {
                         // Locking is optional. Do not retry a broken backend for every role or poll.
                         $lockingfailed = true;
@@ -519,7 +502,7 @@ function accesslib_build_role_definitions(array $roleids): array {
 
         if ($pending) {
             // Random delay, so that the waiting processes do not all hit the cache at the same moment.
-            usleep(random_int((int) (ACCESSLIB_ROLEDEFS_POLL_INTERVAL / 2), ACCESSLIB_ROLEDEFS_POLL_INTERVAL));
+            usleep(random_int((int) ($pollinterval * 500), (int) ($pollinterval * 1000)));
         }
     }
 

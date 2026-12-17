@@ -643,6 +643,12 @@ $CFG->admin = 'admin';
 // on a shared file system that supports locking.
 //      $CFG->file_lock_root = $CFG->dataroot . '/lock';
 //
+// Rebuilding a role definition for the roledefs cache is guarded by a lock, so that usually only one process rebuilds
+// it. Other processes poll the cache meanwhile and build the definition themselves after the timeout.
+//      $CFG->roledefs_lock_timeout = 2;        // Seconds to wait for another process, default is 2.
+//      $CFG->roledefs_lock_maxlifetime = 60;   // Lock lifetime in seconds for lock factories supporting it, default is 60.
+//      $CFG->roledefs_poll_interval = 50;      // Maximum wait between two cache polls in ms, default is 50.
+//
 //
 // Alternative task logging.
 // Since Moodle 3.7 the output of al scheduled and adhoc tasks is stored in the database and it is possible to use an
